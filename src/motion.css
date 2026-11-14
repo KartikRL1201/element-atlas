@@ -6,17 +6,22 @@
 
 .app { transition: --accent 700ms ease, color 600ms ease; }
 .atom-canvas { width: 100%; height: 100%; }
-:root.theme-changing body, :root.theme-changing .app { transition: none; }
+:root.theme-changing *, :root.theme-changing *::before, :root.theme-changing *::after {
+  transition: none !important;
+  animation-play-state: paused !important;
+}
+:root.theme-changing .interaction-ripples, :root.theme-changing .atom-reveal { visibility: hidden; }
+::view-transition-group(root) { animation: none; }
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 ::view-transition-old(root) { z-index: 1; }
-::view-transition-new(root) { z-index: 2; }
+::view-transition-new(root) { z-index: 2; will-change: clip-path; }
 .header-actions { display: flex; align-items: center; gap: 8px; }
 .header-icon-button { width: 34px; height: 34px; border: 1px solid var(--control-border); background: var(--control-bg); border-radius: 10px; display: grid; place-items: center; color: var(--muted); transition: background 300ms, color 300ms, border-color 300ms, transform 400ms cubic-bezier(.2,.8,.2,1.4); }
 .header-icon-button:hover { color: var(--text); background: var(--control-hover); border-color: color-mix(in srgb, var(--accent) 35%, transparent); transform: translateY(-2px); }
 .header-icon-button:active { transform: translateY(0) scale(.9); }
 .header-icon-button.enabled { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
 .header-action-divider { width: 1px; height: 17px; margin: 0 6px; }
-.theme-icon { display: flex; animation: icon-arrive 500ms cubic-bezier(.2,.8,.2,1.2); }
+.theme-icon { display: flex; }
 .about-mobile-icon { display: none; }
 
 .element-identity { animation: liquid-arrive 650ms cubic-bezier(.16,1,.3,1); }
@@ -65,7 +70,7 @@
   .atom-reveal { inset: 3px 0 39px; }
 }
 
-@media (max-width: 430px) {
+@media (max-width: 500px) {
   .about-label, .about-button > svg:not(.about-mobile-icon), .header-action-divider { display: none; }
   .about-button { width: 31px; height: 31px; padding: 0; justify-content: center; border: 1px solid var(--control-border); border-radius: 9px; background: var(--control-bg); }
   .about-button .about-mobile-icon { display: block; width: 15px; }

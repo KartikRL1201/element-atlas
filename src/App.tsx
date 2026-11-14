@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, MouseEvent, PointerEvent } from 'react'
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, Atom, Check, ChevronDown, FlaskConical, Info, Layers3, Maximize2, Minus, Moon, MousePointer2, Pause, Play, Plus, RotateCcw, Search, Sun, Volume2, VolumeX, X } from 'lucide-react'
 import { categories, elements } from './data/elements'
@@ -27,7 +27,7 @@ export default function App() {
   const aboutDialog = useRef<HTMLDialogElement>(null)
   const ripples = useRef<RippleHandle>(null)
   const reducedMotion = useReducedMotion()
-  const { theme, toggleTheme } = useTheme()
+  const { theme, themeTransitioning, toggleTheme } = useTheme()
   const { soundEnabled, soundSupported, toggleSounds, playSound } = useInteractionSounds()
   const family = categories[selected.category]
   const accent = theme === 'light' ? family.lightColor : family.color
@@ -68,7 +68,7 @@ export default function App() {
   function handleInteraction(event: MouseEvent<HTMLDivElement>) {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button')
     if (!button || button.disabled || button.classList.contains('menu-dismiss')) return
-    if (!reducedMotion) {
+    if (!reducedMotion && !button.classList.contains('theme-toggle')) {
       const rect = button.getBoundingClientRect()
       ripples.current?.pulse(event.detail ? event.clientX : rect.left + rect.width / 2,
         event.detail ? event.clientY : rect.top + rect.height / 2, Math.min(120, Math.max(65, rect.width * 1.4)))
@@ -84,10 +84,10 @@ export default function App() {
     playSound('hover', Number(button.id.replace('element-', '')))
   }
 
-  function selectElement(element: typeof selected) {
+  const selectElement = useCallback((element: typeof selected) => {
     if (element.number !== selected.number) playSound('select', element.number)
     setSelected(element)
-  }
+  }, [selected.number, playSound])
 
   return (
     <div className={`app${focusMode ? ' focus-mode' : ''}${playing ? '' : ' motion-paused'}`} style={{ '--accent': accent } as CSSProperties}
@@ -106,7 +106,7 @@ export default function App() {
             disabled={!soundSupported} title={!soundSupported ? 'Audio is unavailable in this browser' : soundEnabled ? 'Water-drop sounds on · click to mute' : 'Enable water-drop sounds'}
             onClick={toggleSounds}>{soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}</button>
           <button className="header-icon-button theme-toggle" data-sound="shimmer" aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            aria-pressed={theme === 'light'} title={theme === 'dark' ? 'Switch to frosted-glass light mode' : 'Switch to smoked-glass dark mode'} onClick={(event) => {
+            aria-pressed={theme === 'light'} aria-busy={themeTransitioning} title={theme === 'dark' ? 'Switch to frosted-glass light mode' : 'Switch to smoked-glass dark mode'} onClick={(event) => {
               const rect = event.currentTarget.getBoundingClientRect()
               toggleTheme({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 })
             }}>
@@ -146,7 +146,7 @@ export default function App() {
             <div className="stage-topline"><span className="stage-index">{String(selected.number).padStart(3, '0')} <span>/ 118</span></span><span className="model-tag"><span /> BOHR MODEL</span></div>
             <div className="scene-wrapper">
               <Suspense fallback={<div className="scene-loading"><Atom size={30} strokeWidth={1} /><span>Assembling your atom…</span></div>}>
-                <AtomScene ref={scene} element={selected} color={accent} theme={theme} playing={playing} reducedMotion={reducedMotion} showShells={showShells} />
+                <AtomScene ref={scene} element={selected} color={accent} theme={theme} themeTransitioning={themeTransitioning} playing={playing} reducedMotion={reducedMotion} showShells={showShells} />
               </Suspense>
             </div>
             <div className="stage-crosshair top-left" aria-hidden="true" /><div className="stage-crosshair bottom-right" aria-hidden="true" />

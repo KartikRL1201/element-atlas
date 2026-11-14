@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { CSSProperties, KeyboardEvent } from 'react'
 import { categories, elements, tablePosition } from '../data/elements'
 import type { Category, Element } from '../data/elements'
@@ -17,7 +18,7 @@ export function matchesElement(element: Element, query: string, category: Catego
     || element.symbol.toLowerCase().includes(term) || String(element.number) === term)
 }
 
-export default function PeriodicTable({ selected, onSelect, query, category, theme }: Props) {
+function PeriodicTable({ selected, onSelect, query, category, theme }: Props) {
   function navigate(event: KeyboardEvent<HTMLButtonElement>, current: Element) {
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return
     event.preventDefault()
@@ -83,3 +84,5 @@ export default function PeriodicTable({ selected, onSelect, query, category, the
     </div>
   )
 }
+
+export default memo(PeriodicTable)

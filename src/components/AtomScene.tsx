@@ -1,6 +1,6 @@
-import { Component, forwardRef, Suspense, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { Component, forwardRef, Suspense, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MutableRefObject, ReactNode } from 'react'
-import { Canvas, useFrame } from '@react-three/fiber'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Line, OrbitControls } from '@react-three/drei'
 import { AdditiveBlending, CanvasTexture, Color, Group, MathUtils, Mesh, MeshPhysicalMaterial, NormalBlending, Vector3 } from 'three'
 import type { Line2, OrbitControls as OrbitControlsImpl } from 'three-stdlib'
@@ -19,6 +19,7 @@ interface Props {
   reducedMotion: boolean
   showShells: boolean
   theme: Theme
+  themeTransitioning: boolean
 }
 
 function makeGlowTexture() {
@@ -41,6 +42,7 @@ function Electron({ phase, radius, speed, orbitTime, color, reducedMotion, glow,
 }) {
   const ref = useRef<Group>(null)
   const offset = useRef(phase)
+  const initialScale = useRef(reducedMotion ? 1 : 0.3)
   useFrame((state, delta) => {
     if (!ref.current) return
     const step = Math.min(delta, 0.05)
@@ -51,7 +53,7 @@ function Electron({ phase, radius, speed, orbitTime, color, reducedMotion, glow,
     if (!reducedMotion && (Math.abs(offset.current - phase) > 0.001 || ref.current.scale.x < 0.999)) state.invalidate()
   })
   return (
-    <group ref={ref} scale={reducedMotion ? 1 : 0.3} position={[Math.cos(phase) * radius.current, Math.sin(phase) * radius.current, 0]}>
+    <group ref={ref} scale={initialScale.current} position={[Math.cos(phase) * radius.current, Math.sin(phase) * radius.current, 0]}>
       <mesh>
         <sphereGeometry args={[0.039, 12, 12]} />
         <meshStandardMaterial color={theme === 'light' ? color : '#effff6'} emissive={color} emissiveIntensity={theme === 'light' ? 0.25 : 2.4} roughness={0.2} />
@@ -126,6 +128,7 @@ function Nucleon({ position, color, radius, reducedMotion, theme }: {
   const mesh = useRef<Mesh>(null)
   const initialColor = useRef(color)
   const initialPosition = useRef(position)
+  const initialScale = useRef(reducedMotion ? 1 : 0.4)
   const targetPosition = useMemo(() => new Vector3(...position), [position])
   const targetColor = useMemo(() => new Color(color), [color])
   useFrame((state, delta) => {
@@ -139,7 +142,7 @@ function Nucleon({ position, color, radius, reducedMotion, theme }: {
     if (!reducedMotion && (mesh.current.position.distanceToSquared(targetPosition) > 0.000001 || mesh.current.scale.x < 0.999
       || Math.abs(material.color.r - targetColor.r) + Math.abs(material.color.g - targetColor.g) + Math.abs(material.color.b - targetColor.b) > 0.001)) state.invalidate()
   })
-  return <mesh ref={mesh} position={initialPosition.current} scale={reducedMotion ? 1 : 0.4}>
+  return <mesh ref={mesh} position={initialPosition.current} scale={initialScale.current}>
     <sphereGeometry args={[radius, 24, 24]} />
     <meshPhysicalMaterial color={initialColor.current} roughness={0.28} metalness={0.18}
       clearcoat={0.9} clearcoatRoughness={0.16} emissive={initialColor.current} emissiveIntensity={theme === 'light' ? 0.025 : 0.12} />
@@ -149,6 +152,7 @@ function Nucleon({ position, color, radius, reducedMotion, theme }: {
 function Atom({ element, color, playing, reducedMotion, showShells, glow, theme }: Props & { glow: CanvasTexture }) {
   const group = useRef<Group>(null)
   const elapsed = useRef(0)
+  const initialScale = useRef(reducedMotion ? 1 : 0.7)
   // A representative cluster; the visual does not claim to show every nucleon.
   const nucleons = useMemo(() => {
     const count = Math.min(Math.max(1, Math.round(Number(element.mass.replace(/[\[\]]/g, '')))), 52)
@@ -167,7 +171,7 @@ function Atom({ element, color, playing, reducedMotion, showShells, glow, theme 
 
   useEffect(() => {
     if (group.current && !reducedMotion) group.current.scale.setScalar(0.94)
-  }, [element.number, reducedMotion])
+  }, [element.number])
 
   useFrame((state, delta) => {
     if (!group.current) return
@@ -187,7 +191,7 @@ function Atom({ element, color, playing, reducedMotion, showShells, glow, theme 
   })
 
   return (
-    <group ref={group} scale={reducedMotion ? 1 : 0.7} rotation={[0.12, -0.2, 0]}>
+    <group ref={group} scale={initialScale.current} rotation={[0.12, -0.2, 0]}>
       <sprite scale={[2.4, 2.4, 2.4]}>
         <spriteMaterial map={glow} color={color} transparent opacity={0.09} blending={AdditiveBlending} depthWrite={false} />
       </sprite>
@@ -204,6 +208,22 @@ function Atom({ element, color, playing, reducedMotion, showShells, glow, theme 
 }
 
 interface CameraRequest { position: Vector3; target: Vector3 }
+
+function ThemeRenderFrame({ frozen, theme }: { frozen: boolean; theme: Theme }) {
+  const get = useThree((state) => state.get)
+  const previousTheme = useRef<Theme | null>(null)
+  useLayoutEffect(() => {
+    const state = get()
+    if (frozen && previousTheme.current !== theme) {
+      // Render the new palette once for the snapshot, without a continuous WebGL loop.
+      state.advance(state.clock.elapsedTime + 1 / 60, false)
+    } else if (!frozen) {
+      state.invalidate()
+    }
+    previousTheme.current = theme
+  }, [frozen, theme, get])
+  return null
+}
 
 function CameraMotion({ controls, request, reducedMotion }: {
   controls: MutableRefObject<OrbitControlsImpl | null>; request: MutableRefObject<CameraRequest | null>; reducedMotion: boolean
@@ -249,21 +269,25 @@ const AtomScene = forwardRef<AtomSceneHandle, Props>(function AtomScene(props, r
     return () => observer.disconnect()
   }, [])
   useImperativeHandle(ref, () => ({
-    reset: () => { cameraRequest.current = { position: new Vector3(0, 0.3, 8.6), target: new Vector3() } },
+    reset: () => {
+      cameraRequest.current = { position: new Vector3(0, 0.3, 8.6), target: new Vector3() }
+      controls.current?.dispatchEvent({ type: 'change', target: controls.current })
+    },
     zoom: (direction) => {
       if (!controls.current) return
       const controller = controls.current
       const offset = (cameraRequest.current?.position ?? controller.object.position).clone().sub(controller.target)
       offset.setLength(MathUtils.clamp(offset.length() * (direction > 0 ? 0.85 : 1.18), 4.5, 12))
       cameraRequest.current = { position: controller.target.clone().add(offset), target: controller.target.clone() }
+      controller.dispatchEvent({ type: 'change', target: controller })
     },
   }), [])
 
   return (
-    <div ref={container} className="atom-canvas">
+    <div ref={container} className="atom-canvas" data-render-state={props.themeTransitioning ? 'theme-paused' : props.playing && !props.reducedMotion && visible ? 'animating' : 'idle'}>
     <SceneBoundary>
       <Canvas camera={{ position: [0, 0.3, 8.6], fov: 39 }} dpr={[1, 1.75]}
-        frameloop={props.playing && !props.reducedMotion && visible ? 'always' : 'demand'}
+        frameloop={props.themeTransitioning ? 'never' : props.playing && !props.reducedMotion && visible ? 'always' : 'demand'}
         gl={{ alpha: true, antialias: true, powerPreference: 'high-performance' }}
         fallback={<div className="canvas-fallback">Your browser does not support the 3D preview.</div>}
         aria-label={`Interactive schematic of ${props.element.name}. Drag to rotate, scroll to zoom.`}>
@@ -272,11 +296,12 @@ const AtomScene = forwardRef<AtomSceneHandle, Props>(function AtomScene(props, r
         <pointLight position={[-4, -1, 2]} intensity={30} color="#9bbad5" />
         <pointLight position={[1, -3, -3]} intensity={28} color={props.color} />
         <Suspense fallback={null}>
-          <Atom {...props} playing={props.playing && visible} glow={glow} />
+          <Atom {...props} playing={props.playing && visible && !props.themeTransitioning} reducedMotion={props.reducedMotion || props.themeTransitioning} glow={glow} />
         </Suspense>
         <OrbitControls ref={controls} enablePan={false} enableDamping={!props.reducedMotion}
           onStart={() => { cameraRequest.current = null }} dampingFactor={0.07} rotateSpeed={0.65} minDistance={4.5} maxDistance={12} />
-        <CameraMotion controls={controls} request={cameraRequest} reducedMotion={props.reducedMotion} />
+        <CameraMotion controls={controls} request={cameraRequest} reducedMotion={props.reducedMotion || props.themeTransitioning} />
+        <ThemeRenderFrame frozen={props.themeTransitioning} theme={props.theme} />
       </Canvas>
     </SceneBoundary>
     </div>

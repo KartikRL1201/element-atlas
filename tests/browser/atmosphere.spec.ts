@@ -4,6 +4,7 @@ test('switches to a readable light palette, remembers it, and fits a narrow mobi
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto('/')
+  await page.getByRole('button', { name: 'Pause animation', exact: true }).click()
   await page.getByRole('button', { name: 'Switch to light mode', exact: true }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   await expect(page.locator('html')).not.toHaveClass(/theme-changing/)
@@ -14,6 +15,7 @@ test('switches to a readable light palette, remembers it, and fits a narrow mobi
   await page.screenshot({ path: '/tmp/opencode/element-atlas-light-desktop.png', fullPage: true, animations: 'disabled' })
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await page.getByRole('button', { name: 'Pause animation', exact: true }).click()
   await page.getByRole('button', { name: 'About the atlas' }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.getByRole('button', { name: 'Close about' }).click()

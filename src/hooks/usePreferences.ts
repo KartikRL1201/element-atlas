@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 
 export type Theme = 'dark' | 'light'
@@ -18,6 +18,8 @@ export function savePreference(key: string, value: unknown) {
 
 export function useTheme() {
   const [theme, setTheme] = useState<Theme>(() => readPreference('element-atlas-theme', 'dark', (value): value is Theme => value === 'dark' || value === 'light'))
+  const [themeTransitioning, setThemeTransitioning] = useState(false)
+  const inFlight = useRef(false)
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     document.documentElement.style.colorScheme = theme
@@ -25,29 +27,39 @@ export function useTheme() {
     savePreference('element-atlas-theme', theme)
   }, [theme])
   function toggleTheme(origin?: { x: number; y: number }) {
-    const update = () => setTheme((current) => current === 'dark' ? 'light' : 'dark')
+    if (inFlight.current) return
+    let applied = false
+    const update = () => { applied = true; setTheme((current) => current === 'dark' ? 'light' : 'dark') }
     if (!document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       update()
       return
     }
     const root = document.documentElement
+    inFlight.current = true
     root.classList.add('theme-changing')
+    // Freeze the live scene before either snapshot. Only the circular mask animates.
+    flushSync(() => setThemeTransitioning(true))
+    const finish = () => {
+      root.classList.remove('theme-changing')
+      inFlight.current = false
+      setThemeTransitioning(false)
+    }
     try {
       const transition = document.startViewTransition(() => flushSync(update))
       void transition.ready.then(() => {
         const x = origin?.x ?? window.innerWidth - 80, y = origin?.y ?? 35
         const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y))
         root.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] }, {
-          duration: 750, easing: 'cubic-bezier(.16,1,.3,1)', pseudoElement: '::view-transition-new(root)',
+          duration: 700, easing: 'cubic-bezier(.16,1,.3,1)', pseudoElement: '::view-transition-new(root)',
         })
       }).catch(() => {})
-      void transition.finished.finally(() => root.classList.remove('theme-changing')).catch(() => {})
+      void transition.finished.finally(finish).catch(() => {})
     } catch {
-      root.classList.remove('theme-changing')
-      update()
+      finish()
+      if (!applied) update()
     }
   }
-  return { theme, toggleTheme }
+  return { theme, themeTransitioning, toggleTheme }
 }
 
 export function readSoundPreference() {
