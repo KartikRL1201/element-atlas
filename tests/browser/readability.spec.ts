@@ -62,6 +62,7 @@ test('pauses the scene and competing fades only during the circular theme reveal
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto('/')
+  await page.locator('.atom-canvas').waitFor({ state: 'attached', timeout: 20000 })
   await expect(page.locator('.atom-canvas')).toHaveAttribute('data-render-state', 'animating')
   const before = await page.evaluate(() => {
     const native = document.startViewTransition.bind(document)
